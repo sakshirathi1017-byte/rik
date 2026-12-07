@@ -93,9 +93,15 @@ h2 i{font-style:italic;color:var(--wine)}
 .g-stage > div{min-width:0}
 @media (max-width:820px){.g-stage{grid-template-columns:minmax(0,1fr);gap:16px}.g-frame{height:min(58vh,520px)}}
 .g-frame{position:relative;height:min(64vh,620px);min-height:340px;background:var(--room-2);overflow:hidden;touch-action:pan-y;user-select:none;border-radius:2px}
-.g-slide{position:absolute;inset:0;opacity:0;transition:opacity .9s ease}
-.g-slide.on{opacity:1}
-.g-slide img{width:100%;height:100%;object-fit:contain}
+.g-slide{position:absolute;inset:0;opacity:0;transition:opacity .9s ease;pointer-events:none}
+.g-slide.on{opacity:1;pointer-events:auto}
+.g-slide img,.g-slide video{display:block;width:100%;height:100%;object-fit:contain}
+.g-slide video{position:relative;cursor:pointer}
+.g-sound{position:absolute;left:14px;bottom:14px;z-index:2;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 14px;border-radius:999px;border:1px solid rgba(239,232,225,.35);background:rgba(18,16,16,.5);color:var(--room-ink);font-size:12px;font-weight:600;letter-spacing:.04em;backdrop-filter:blur(6px)}
+.g-sound:hover{background:rgba(239,232,225,.16)}
+.g-sound svg{width:16px;height:16px}
+.g-play{position:absolute;inset:0;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.25);pointer-events:none}
+.g-play svg{width:20px;height:20px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
 .g-slide .bgfill{position:absolute;inset:0;object-fit:cover;filter:blur(30px) brightness(.45);transform:scale(1.2)}
 .g-slide .fg{position:relative}
 .g-slide.on .fg{animation:settle 6s ease-out both}
@@ -104,6 +110,7 @@ h2 i{font-style:italic;color:var(--wine)}
 .g-arrows button{width:44px;height:44px;border-radius:50%;border:1px solid rgba(239,232,225,.35);background:rgba(18,16,16,.5);color:var(--room-ink);display:grid;place-items:center;backdrop-filter:blur(6px)}
 .g-arrows button:hover{background:rgba(239,232,225,.16)}
 .g-progress{position:absolute;left:0;bottom:0;height:2px;background:var(--room-ink);opacity:.7;width:0;z-index:2}
+.g-progress.vid{transition:width .3s linear}
 .g-progress.run{animation:prog var(--dur,4.2s) linear forwards}
 @keyframes prog{to{width:100%}}
 .g-side{min-width:0}
@@ -431,23 +438,75 @@ h2 i{font-style:italic;color:var(--wine)}
   const shots = [
     [5,'Hand in hand'],[2,'Under the lamp light'],[9,'The twirl'],[4,'Midnight swim'],[7,'Under the full moon'],
     [6,'Navratri night'],[10,'A kiss for you'],[11,'Sushi date'],[15,'Matching maroon'],[8,'Lift selfie'],
-    [16,'Mirror, mirror'],[3,'A polaroid of us'],[14,'You and the nachos'],[1,'Beach club days'],[12,'Down on one knee']
+    [16,'Mirror, mirror'],[3,'A polaroid of us'],[14,'You and the nachos'],[1,'Beach club days'],[12,'Down on one knee'],
+    ['clip','Our little clip']
   ];
+  const ICON_SOUND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+  const ICON_MUTED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>';
   const gSlides = $('gSlides'), gThumbs = $('gThumbs'), gCap = $('gCap'), gCount = $('gCount'), gProg = $('gProg');
   shots.forEach(([i, c], k) => {
     const s = document.createElement('div'); s.className = 'g-slide';
     const lazy = k > 1 ? ' loading="lazy"' : '';
-    s.innerHTML = `<img class="bgfill" src="img/t${pad(i)}.jpg" alt=""${lazy}><img class="fg" src="img/p${pad(i)}.jpg" alt="${c}"${lazy}>`;
+    const b = document.createElement('button'); b.dataset.k = k;
+    if (i === 'clip'){
+      s.innerHTML = `<img class="bgfill" src="img/tclip.jpg" alt="" loading="lazy"><video class="fg" src="clip.mp4" poster="img/tclip.jpg" muted playsinline preload="metadata" aria-label="${c}"></video><button class="g-sound" type="button" aria-label="Play the clip with sound">${ICON_MUTED}<span>Tap for sound</span></button>`;
+      b.setAttribute('aria-label', `Play video ${k+1}: ${c}`);
+      b.innerHTML = `<img src="img/tclip.jpg" alt="" loading="lazy"><span class="g-play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>`;
+    } else {
+      s.innerHTML = `<img class="bgfill" src="img/t${pad(i)}.jpg" alt=""${lazy}><img class="fg" src="img/p${pad(i)}.jpg" alt="${c}"${lazy}>`;
+      b.setAttribute('aria-label', `Show photo ${k+1}: ${c}`);
+      b.innerHTML = `<img src="img/t${pad(i)}.jpg" alt="" loading="lazy">`;
+    }
     gSlides.appendChild(s);
-    const b = document.createElement('button'); b.dataset.k = k; b.setAttribute('aria-label', `Show photo ${k+1}: ${c}`);
-    b.innerHTML = `<img src="img/t${pad(i)}.jpg" alt="" loading="lazy">`;
     gThumbs.appendChild(b);
   });
   const slides = [...gSlides.children], thumbs = [...gThumbs.children];
   let cur = -1, timer = null, inView = false;
   const DUR = 4200;
+  /* ---------- clip ---------- */
+  let clipK = shots.findIndex(s => s[0] === 'clip');
+  const vid = slides[clipK].querySelector('video'), soundBtn = slides[clipK].querySelector('.g-sound');
+  let songWas = false;
+  function soundSync(){
+    soundBtn.innerHTML = vid.muted ? `${ICON_MUTED}<span>Tap for sound</span>` : `${ICON_SOUND}<span>Sound on</span>`;
+    soundBtn.setAttribute('aria-label', vid.muted ? 'Play the clip with sound' : 'Mute the clip');
+  }
+  // With sound on, the clip takes over from the song; the song comes back when the clip is muted or left.
+  function clipMute(){
+    if (vid.muted) return;
+    vid.muted = true; soundSync();
+    if (songWas) song.play().catch(() => {});
+    songWas = false;
+  }
+  function clipStop(){ vid.pause(); clipMute(); }
+  function clipProgress(){ if (cur === clipK && vid.duration) gProg.style.width = (vid.currentTime / vid.duration * 100) + '%'; }
+  soundBtn.onclick = e => {
+    e.stopPropagation();
+    if (vid.muted){ songWas = !song.paused; song.pause(); vid.muted = false; soundSync(); vid.play().catch(() => {}); }
+    else clipMute();
+  };
+  vid.addEventListener('click', () => { vid.paused ? vid.play().catch(() => {}) : vid.pause(); });
+  vid.addEventListener('timeupdate', clipProgress);
+  vid.addEventListener('ended', () => { if (cur === clipK) show(cur + 1); });
+  song.addEventListener('play', () => { if (!vid.muted){ songWas = false; vid.muted = true; soundSync(); } });
+  // No clip.mp4 yet? Drop the slide so the gallery stays photos-only.
+  function dropClip(){
+    if (clipK < 0) return;
+    const was = cur === clipK, k = clipK;
+    clipStop(); clipK = -1; vid.removeAttribute('src');
+    slides[k].remove(); thumbs[k].remove();
+    shots.splice(k, 1); slides.splice(k, 1); thumbs.splice(k, 1);
+    thumbs.forEach((b, j) => { b.dataset.k = j; });
+    if (was){ cur = -1; show(0); return; }
+    if (cur > k) cur--;
+    gCount.innerHTML = `<b>${pad(cur+1)}</b> / ${shots.length}`;
+  }
+  vid.addEventListener('error', dropClip);
+  if (vid.error) dropClip();
   function show(k){
     k = (k + shots.length) % shots.length;
+    if (clipK >= 0 && cur === clipK && k !== clipK) clipStop();
+    if (clipK >= 0 && k === clipK && cur !== clipK && vid.readyState) vid.currentTime = 0;
     if (cur >= 0){ slides[cur].classList.remove('on'); thumbs[cur].classList.remove('on'); }
     cur = k; slides[k].classList.add('on'); thumbs[k].classList.add('on');
     gCap.textContent = shots[k][1];
@@ -456,7 +515,14 @@ h2 i{font-style:italic;color:var(--wine)}
     schedule();
   }
   function schedule(){
-    clearTimeout(timer); gProg.classList.remove('run'); void gProg.offsetWidth;
+    clearTimeout(timer); gProg.classList.remove('run', 'vid'); gProg.style.width = ''; void gProg.offsetWidth;
+    if (clipK >= 0 && cur === clipK){
+      // The clip sets its own pace: play it while the gallery is on screen, move on when it ends.
+      if (!inView){ clipStop(); return; }
+      gProg.classList.add('vid'); clipProgress();
+      if (!reduce || !vid.muted) vid.play().catch(() => {});
+      return;
+    }
     if (!inView || reduce) return;
     gProg.style.setProperty('--dur', DUR + 'ms'); gProg.classList.add('run');
     timer = setTimeout(() => show(cur + 1), DUR);
